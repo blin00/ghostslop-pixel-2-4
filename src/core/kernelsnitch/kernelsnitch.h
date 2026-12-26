@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <pthread.h>
+#include <sched.h>
 
 #if !defined(__ARM) && !defined(__INTEL) && !defined(__AMD)
 #define __INTEL
@@ -92,6 +93,9 @@ namespace lsprivilege::kernelsnitch {
         volatile size_t found;
         volatile size_t mm_struct;
         volatile size_t scan_done;
+        /* Completion handshakes for detached __increase() waiters. */
+        volatile size_t inc_ready;
+        volatile size_t inc_alive;
 
         pthread_t *tids;
         size_t identity_diff;
@@ -128,7 +132,15 @@ namespace lsprivilege::kernelsnitch {
         struct inc_arg *inc_arg = static_cast<struct inc_arg *>(arg);
         struct kernelsnitch_shared_state *ks = inc_arg->ks;
         size_t id = inc_arg->id;
+        cpu_set_t all;
+        CPU_ZERO(&all);
+        const long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+        for (long c = 0; c < ncpu && c < CPU_SETSIZE; c++) CPU_SET(static_cast<int>(c), &all);
+        (void) sched_setaffinity(0, sizeof(all), &all);
+        __sync_fetch_and_add(&ks->inc_alive, 1);
+        __sync_fetch_and_add(&ks->inc_ready, 1);
         SYSCHK(__futex((uint32_t *) &ks->inc_futex[id], FUTEX_WAIT_PRIVATE, 0, nullptr, nullptr, 0));
+        __sync_fetch_and_sub(&ks->inc_alive, 1);
         free(inc_arg);
         return 0;
     }
@@ -144,19 +156,45 @@ namespace lsprivilege::kernelsnitch {
  * failure path, then delete this comment and the residual row. */
     static void __increase(struct kernelsnitch_shared_state *ks, size_t id, size_t amount) {
         pthread_t tid;
+        const size_t ready_before = __sync_fetch_and_add(&ks->inc_ready, 0);
+        size_t spawned = 0;
         for (size_t i = 0; i < amount; ++i) {
             auto *inc_arg = static_cast<struct inc_arg *>(
                 calloc(1, sizeof(struct inc_arg)));
             inc_arg->id = id; // NOLINT(clang-analyzer-nullability.NullableDereferenced)
             inc_arg->ks = ks;
             int32_t err = pthread_create(&tid, 0, __do_increase, (void *) inc_arg);
-            if (err)
+            if (err) {
                 pr_error("pthread_create failed: %s\n", strerror(err));
+                free(inc_arg);
+                continue;
+            }
+            spawned++;
             err = pthread_detach(tid);
             if (err)
                 pr_error("pthread_detach failed: %s\n", strerror(err));
         }
+        /* Wait until every spawned waiter has started, then give their
+         * futex_wait syscalls time to enqueue before timing the pile. */
+        for (size_t spin = 0; spin < 1000000 &&
+                              __sync_fetch_and_add(&ks->inc_ready, 0) < ready_before + spawned;
+             spin++) {
+            usleep(100);
+        }
+        if (spawned) usleep(5000);
         WAIT();
+    }
+
+    /* Wake and wait until every __increase waiter has left futex_wait(). */
+    static void __drain_increase(struct kernelsnitch_shared_state *ks, size_t id) {
+        for (int32_t i = 0; i < 4000; i++) {
+            if (__sync_fetch_and_add(&ks->inc_alive, 0) == 0) return;
+            (void) __futex((uint32_t *) &ks->inc_futex[id], FUTEX_WAKE_PRIVATE,
+                           APPENDED_FUTEXES, nullptr, nullptr, 0);
+            usleep(1000);
+        }
+        pr_warning("increase drain timeout alive=%zu\n",
+                   __sync_fetch_and_add(&ks->inc_alive, 0));
     }
 
     /**
@@ -402,6 +440,8 @@ namespace lsprivilege::kernelsnitch {
                 ks->collisions);
         lsprivilege::kernel::pin_to_core(__pin_cpu);
 
+        ks->inc_ready = 0;
+        ks->inc_alive = 0;
         ks->state = KERNELSNITCH_INIT;
         return ks;
     }
@@ -461,9 +501,7 @@ namespace lsprivilege::kernelsnitch {
         size_t wanted = ks->collisions - 1;
         /* pass 1 drains the pile.
        Piled-bucket colliders collapse while ambient buckets stay slow. */
-        __futex(reinterpret_cast<uint32_t *>(const_cast<unsigned char *>(&ks->inc_futex[id])), FUTEX_WAKE_PRIVATE,
-                APPENDED_FUTEXES, nullptr, nullptr, 0);
-        usleep(200000);
+        __drain_increase(ks, id);
         size_t alive[KERNELSNITCH_COLLISION_POOL];
         size_t alive_t[KERNELSNITCH_COLLISION_POOL];
         size_t n_alive = 0;
@@ -494,9 +532,7 @@ namespace lsprivilege::kernelsnitch {
         }
         if (count < wanted && drain_on_short) {
             /* leave the bucket drained so a conservative retry starts clean */
-            __futex(reinterpret_cast<uint32_t *>(const_cast<unsigned char *>(&ks->inc_futex[id])),
-                    FUTEX_WAKE_PRIVATE, APPENDED_FUTEXES, nullptr, nullptr, 0);
-            usleep(200000);
+            __drain_increase(ks, id);
         }
         return count;
     }

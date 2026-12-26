@@ -13,7 +13,9 @@
 namespace lsprivilege::route::sigreturn_stack {
     inline constexpr size_t kOverlayBytes = 0x200;
 
-    /* 4.14 file_operations slots expressed as fd_set words. */
+    /* 4.14 file_operations slots expressed as fd_set words (used by the
+     * perf/holder route on Pixel 4; the Pixel 2 non-perf select route does
+     * not populate the holder table). */
     inline constexpr int32_t kFopsWordLlseek = 1;
     inline constexpr int32_t kFopsWordRead = 2;
     inline constexpr int32_t kFopsWordWrite = 3;

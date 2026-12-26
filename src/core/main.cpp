@@ -24,6 +24,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <sys/utsname.h>
 
 using namespace lsprivilege;
 
@@ -113,14 +114,8 @@ namespace {
         g.futex_wake_off = 0x1e61bc;
         g.futex_wake_size = 0x47c;
         g.kaslr_align = 0x200000;
-        /* These route offsets populate the fake file_operations table. This
-         * kernel is built with CONFIG_CFI_CLANG: indirect calls validate the
-         * target against the type's CFI jump table, so the table must hold
-         * the image's CFI trampoline entries rather than raw function text.
-         *   configfs_file_operations .read  -> configfs_read_file
-         *   configfs_bin_file_operations .write -> configfs_write_bin_file
-         *   ashmem_fops .unlocked_ioctl/.compat_ioctl/.mmap/.open/.release
-         *   noop_llseek trampoline (from the llseek jump table) */
+        /* This 4.14 kernel has CONFIG_CFI_CLANG, so the fake file_operations
+         * table holds CFI jump-table trampoline entries rather than raw text. */
         g.configfs_read_off = 0x0203ac;
         g.configfs_write_off = 0x0208a0;
         g.ashmem_ioctl_off = 0x014ab4;
@@ -129,6 +124,77 @@ namespace {
         g.ashmem_open_off = 0x021880;
         g.ashmem_release_off = 0x021884;
         g.noop_llseek_off = 0x012bb8;
+
+        p.execution.recommended_main_cpu = 4;
+        p.execution.recommended_consumer_cpu = 5;
+        p.execution.race_route_wait_ms = 1000;
+        p.execution.race_route_done_timeout_ms = 300000;
+        p.execution.race_setup_settle_us = 50000;
+        p.execution.race_state_poll_interval_us = 1000;
+        p.execution.w1_attempts = 15;
+        p.execution.w1_settle_us = 100000;
+        p.execution.w2_attempts = 15;
+        p.execution.w2_settle_us = 100000;
+        p.execution.w3_chain_rounds = 3;
+        p.execution.w3_attempts = 6;
+        p.execution.w3_settle_us = 50000;
+        p.execution.handoff_pre_dispatch_settle_ms = 2000;
+        return p;
+    }
+
+    /* Built-in Google Pixel 2 (walleye, MSM8998) profile for
+     * 4.4.223-g52750b8f2138-ab6846512.  All image offsets are relative to
+     * _text (0xffffff8008080000); struct offsets come from the matching
+     * kernel source/config. */
+    profile::kernel_offsets pixel2_profile() {
+        profile::kernel_offsets p{};
+        p.uname_r = "4.4.223-g52750b8f2138-ab6846512";
+        p.route = profile::kRouteSigreturnStack;
+        p.meta.kernel_major = 4;
+        p.meta.recommend_shizuku = 0;
+
+        p.task.pid = 0x5d0;
+        p.task.cred = 0x790;
+        p.task.tasks = 0x4d0;
+        p.task.seccomp = 0x830;
+
+        p.offsets.init_task = 0x2035950;
+        p.offsets.init_cred = 0x2040c98;
+        p.offsets.root_task_group = 0x22b4868;
+        p.offsets.selinux_enforcing = 0x23ee548;
+        p.offsets.slide_nfulnl_logger = 0x202ada0;
+        p.offsets.slide_boot_id = 0x254448c;
+
+        p.misc.kernel_phys_load = 0x80080000ULL;
+        p.misc.kernel_phys_offset = 0x80000000ULL;
+        p.misc.image_text_base = 0xffffff8008080000ULL;
+
+        auto &g = p.geometry.sigreturn;
+        g.waiter_off = 0xf8;
+        g.probe_low = 0x9300;
+        g.probe_high = 0x9854;
+        g.holder_get_fd_set_off = 0x181b2c;
+        g.holder_core_select_off = 0x181b2c;
+        g.holder_do_select_off = 0x1814b8;
+        g.ashmem_misc_fops = 0x211c658;
+        g.ashmem_fops = 0x1098578;
+        g.cred_uid_off = 4;
+        g.cred_securebits_off = 0x24;
+        g.cred_caps_off = 0x28;
+        g.caps_slots = 3;
+        g.futex_wake_off = 0xae374;
+        g.futex_wake_size = 0x2b0;
+        g.kaslr_align = 0x200000;
+        /* This 4.4 kernel has no CONFIG_CFI_CLANG, so the fake
+         * file_operations table holds direct function text addresses. */
+        g.configfs_read_off = 0x1f4258;
+        g.configfs_write_off = 0x1f4384;
+        g.ashmem_ioctl_off = 0xa64bb4;
+        g.ashmem_compat_ioctl_off = 0xa65340;
+        g.ashmem_mmap_off = 0xa6538c;
+        g.ashmem_open_off = 0xa654f4;
+        g.ashmem_release_off = 0xa65564;
+        g.noop_llseek_off = 0x16b59c;
 
         p.execution.recommended_main_cpu = 4;
         p.execution.recommended_consumer_cpu = 5;
@@ -164,6 +230,7 @@ int main(int argc, char **argv) {
         bool app_call = false;
         bool force_attack = false;
         bool status_record = false;
+        bool builtin_pixel2 = false;
         bool builtin_pixel4 = false;
         bool file_logging = false;
         bool no_perf_chain = false;
@@ -175,6 +242,8 @@ int main(int argc, char **argv) {
         for (int32_t i = 1; i < argc; i++) {
             if (std::string_view(argv[i]) == "--lsprivilege-app-call") {
                 app_call = true;
+            } else if (std::string_view(argv[i]) == "--pixel2") {
+                builtin_pixel2 = true;
             } else if (std::string_view(argv[i]) == "--pixel4") {
                 builtin_pixel4 = true;
             } else if ((std::string_view(argv[i]) == "--command" ||
@@ -198,7 +267,7 @@ int main(int argc, char **argv) {
             } else if (std::string_view(argv[i]) == "--manager-package" && i + 1 < argc) {
                 manager_package = argv[++i];
             } else {
-                pr_error("usage: %s [--pixel4 | --lsprivilege-app-call | --load-prebuilt-profile <bin>]"
+                pr_error("usage: %s [--pixel2 | --pixel4 | --lsprivilege-app-call | --load-prebuilt-profile <bin>]"
                 " [--command <command>|-c <command>] [--context <context>] [--log-file] [--no-perf]"
                 " [--dump-kernel-log <dir>] [--manager-package <pkg>]"
                 " [--force-attack] [--enable-status-record]\n", argv[0]);
@@ -209,9 +278,19 @@ int main(int argc, char **argv) {
             pr_error("choose one entrypoint\n");
             return 1;
         }
-        if (!app_call && prebuilt_path == nullptr) builtin_pixel4 = true;
-        if (builtin_pixel4 && (app_call || prebuilt_path != nullptr)) {
-            pr_error("--pixel4 cannot be combined with another entrypoint\n");
+        if (builtin_pixel2 && builtin_pixel4) {
+            pr_error("choose one of --pixel2 or --pixel4\n");
+            return 1;
+        }
+        if (!app_call && prebuilt_path == nullptr && !builtin_pixel2 && !builtin_pixel4) {
+            struct utsname uts {};
+            builtin_pixel2 = uname(&uts) == 0 &&
+                    profile::release_is_linux_4_4(uts.release);
+            builtin_pixel4 = !builtin_pixel2;
+        }
+        if ((builtin_pixel2 || builtin_pixel4) &&
+            (app_call || prebuilt_path != nullptr)) {
+            pr_error("--pixel2/--pixel4 cannot be combined with another entrypoint\n");
             return 1;
         }
         if (status_record && !app_call) {
@@ -222,8 +301,8 @@ int main(int argc, char **argv) {
         log_process_context();
 
         int32_t loaded;
-        if (builtin_pixel4) {
-            decoded = pixel4_profile();
+        if (builtin_pixel2 || builtin_pixel4) {
+            decoded = builtin_pixel2 ? pixel2_profile() : pixel4_profile();
             ids = binary_profile::component_ids{
                 static_cast<uint16_t>(runtime::FrontendKind::RootChild),
                 static_cast<uint16_t>(runtime::BackendKind::Cve2026_43499_Sigreturn),

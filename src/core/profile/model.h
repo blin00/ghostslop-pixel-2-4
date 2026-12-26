@@ -113,6 +113,15 @@ namespace lsprivilege::profile {
         }
     };
 
+    [[nodiscard]] inline bool release_is_linux_4_4(const char *release) noexcept {
+        return release && std::string_view(release).rfind("4.4.", 0) == 0;
+    }
+
+    [[nodiscard]] inline bool profile_is_linux_4_4(
+            const struct kernel_offsets *values) noexcept {
+        return values && release_is_linux_4_4(values->uname_r);
+    }
+
     /* Immutable runtime snapshot copied from the transport representation. */
     class TargetProfile final {
     public:
