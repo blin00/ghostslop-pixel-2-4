@@ -100,15 +100,17 @@ App-specific tuning required on this Pixel 4:
   unmanaged child processes per app and can kill Termux `sshd`. Prepare/spray
   allocations pin each `mm_struct` with `/proc/<pid>/mem` (memfd holds
   `mm_count`) in batches of 8 and immediately SIGKILL/spin-reap the children on
-  other CPUs. The target slab is filled by a short gated burst (35 pre, leak
-  child, 36 post) so no background `mm_struct` allocation can land in it. The
-  burst children are SIGKILLed but kept as unreaped zombies at a 1-in-4 stride
-  until the capture burst has queued the payload SKBs; this keeps the
-  `task_struct`/`sighand` order-3 slab pages (including the target slab's
-  order-3 buddy) allocated so the freed target slab cannot coalesce into a
-  higher-order block behind the reclaim allocation. The remaining children are
-  reaped immediately, and the kept zombies are reaped right after the capture
-  burst (well below the phantom-process limit).
+  other CPUs. The target slab is filled by a batched burst: up to 8 children
+  are cloned consecutively, pinned with `/proc/<pid>/mem`, and SIGKILLed and
+  spin-reaped (or spin-waited as zombies) before the next batch. The 35 pre and
+  36 post objects keep the same slab layout, while the simultaneous live count
+  stays at 8 during pre and the leak child + 8 during post (about 10-11
+  including the parked KASLR helper and main process). Every fourth burst slot
+  is kept as an unreaped zombie until the capture burst has queued the payload
+  SKBs; this keeps the `task_struct`/`sighand` order-3 slab pages (including the
+  target slab's order-3 buddy) allocated so the freed target slab cannot
+  coalesce into a higher-order block behind the reclaim allocation. Zombies do
+  not count toward Android's 32-phantom-process limit.
 - The parked KASLR-leak helper and the inner leak child both kill their
   KernelSnitch collision pthreads (raw per-thread exit via a signal handler)
   and wait for them so the pinned `mm_struct` is the only remaining reference.
