@@ -61,10 +61,30 @@ The interactive root shell and `--command` / `-c` semantics, `--context`, and
   bit 11) and `seccomp.mode` at task+0x830, with the lookahead zeros staying
   inside those fields.
 - The leak child's order-3 `mm_struct` slab is released deterministically:
-  after warmup, a short user thread is run on each online CPU to drop lazy
-  `active_mm` references that idle/kernel threads borrow from the leak child's
-  KernelSnitch collision threads.  The leak memfd is then closed first (freezing
-  the full target slab on the per-CPU partial list), pre/post objects are
-  freed, and one object per spray/prepare slab is freed to force a CPU-partial
-  drain that discards the now-empty target slab to the buddy allocator just
-  before the order-3 SKB reclaim burst.
+  after warmup, pre-created user threads switch every allowed CPU out of any
+  borrowed lazy `active_mm` reference, the leak memfd is closed last to freeze
+  the now-empty target slab on the per-CPU partial list, and freeing one object
+  from 16 `prepare` slabs drives the CPU-partial drain.  Fifteen spray slabs
+  were already made partial before touching the target, so the node partial
+  list is above `min_partial` and the empty target slab is discarded to the
+  buddy allocator instead of remaining cached.
+- Because all boot page blocks start as `MIGRATE_MOVABLE`, the target order-3
+  slab is reclaimed with Movable user pages rather than a `GFP_KERNEL` SKB
+  burst.  While the target slab is pinned, an anonymous predrain (minimum
+  128 MiB, up to 1792 MiB, stopping near a 256 MiB MemFree reserve) empties the
+  low-order Movable free lists; `512` order-3 SKB allocations after the leak
+  child and again after collision discovery pin the target's order-3/order-4
+  buddies so the freed target is inserted at the head of its order-3 list.  A
+  pre-faulted capture mapping then faults 128 MiB (KASLR leak) or 256 MiB
+  (channel payload), copying the compact 4 KiB payload into every page; 32
+  blocked `sendmsg` threads with a 16385-byte control buffer provide a direct
+  order-3 Unmovable capture for page blocks that were converted to Unmovable.
+  The adaptive predrain also keeps repeated runs working after earlier runs
+  have left most of RAM free.
+- The KASLR helper parks with its fake VMA; once the select channel is
+  installed, the full 824-byte `mm_struct` image restores its original
+  `mm->mmap` before it is killed and reaped.  If the process cpuset excludes
+  the Pixel 2 big cores 4/5 (for example the `/foreground` cpuset exposes
+  0-3 and 6-7), runtime config falls back to the two highest allowed CPUs
+  instead of rejecting the profile; `KernelSnitch` scans that fail are retried
+  up to three times.

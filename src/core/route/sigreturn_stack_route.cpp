@@ -953,22 +953,6 @@ namespace lsprivilege::route::sigreturn_stack {
             status.code = ROUTE_RETRYABLE;
             return status;
         }
-        if (getenv("LS_DUMP_MM")) {
-            const uintptr_t self_task = find_task_by_pid(getpid());
-            uint64_t mm = 0;
-            uint64_t active_mm = 0;
-            if (self_task && read_u64(state().channel_fd, self_task + 0x508, &mm) &&
-                read_u64(state().channel_fd, self_task + 0x510, &active_mm)) {
-                pr_info("DUMP self task=%016zx mm=%016llx active_mm=%016llx mod32k=%llx off896=%llx\n",
-                        static_cast<size_t>(self_task),
-                        static_cast<unsigned long long>(mm),
-                        static_cast<unsigned long long>(active_mm),
-                        static_cast<unsigned long long>(mm & 0x7fffULL),
-                        static_cast<unsigned long long>((mm & 0x7fffULL) % 896ULL));
-            } else {
-                pr_warning("DUMP failed self_task=%zx\n", static_cast<size_t>(self_task));
-            }
-        }
         status.code = ROUTE_OK;
         status.step = 0;
         status.error_number = 0;
@@ -1085,8 +1069,18 @@ namespace lsprivilege::route::sigreturn_stack {
 
         pr_warning("sigreturn perf KASLR leak unavailable; using select non-perf chain\n");
         route::SelectLeakResult leak{};
-        if (!route::select_stack_leak_kaslr(session, &leak) || !leak.ok ||
-            !leak.image_base) {
+        bool leaked = false;
+        for (int32_t attempt = 1; attempt <= 3; attempt++) {
+            leak = route::SelectLeakResult{};
+            if (route::select_stack_leak_kaslr(session, &leak) && leak.ok &&
+                leak.image_base) {
+                leaked = true;
+                break;
+            }
+            pr_warning("select non-perf KASLR leak attempt %d failed; retrying\n",
+                       attempt);
+        }
+        if (!leaked) {
             pr_error("select non-perf KASLR leak failed\n");
             return false;
         }

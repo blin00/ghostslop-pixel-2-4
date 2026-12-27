@@ -7,24 +7,38 @@
 
 using namespace lsprivilege;
 
+static bool runtime_config_pick_allowed_cpus(int32_t *main_cpu, int32_t *consumer_cpu) {
+    cpu_set_t allowed;
+    if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0) return false;
+    int32_t picked[2] = {-1, -1};
+    for (int32_t cpu = 0; cpu < CPU_SETSIZE; cpu++) {
+        if (!CPU_ISSET(cpu, &allowed)) continue;
+        picked[0] = picked[1];
+        picked[1] = cpu;
+    }
+    if (picked[0] < 0 || picked[1] < 0) return false;
+    *main_cpu = picked[0];
+    *consumer_cpu = picked[1];
+    return true;
+}
+
 static void runtime_config_init_cpus(config::RuntimeConfig *config) {
     config->main_cpu = 0;
     config->consumer_cpu = 1;
-
-    if (config->main_cpu == config->consumer_cpu) {
-        config->main_cpu = 0;
-        config->consumer_cpu = 1;
-    }
 
     cpu_set_t allowed;
     /* both CPU ids are range-checked against CPU_SETSIZE by init_cpus */
     if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0 &&
         (!CPU_ISSET(config->main_cpu, &allowed) || // NOLINT(clang-analyzer-security.ArrayBound)
          !CPU_ISSET(config->consumer_cpu, &allowed))) { // NOLINT(clang-analyzer-security.ArrayBound)
-        pr_warning("cores %d/%d not in allowed cpuset; falling back to 0/1\n",
-                   config->main_cpu, config->consumer_cpu);
-        config->main_cpu = 0;
-        config->consumer_cpu = 1;
+        int32_t fallback_main = 0, fallback_consumer = 1;
+        if (runtime_config_pick_allowed_cpus(&fallback_main, &fallback_consumer)) {
+            pr_warning("cores %d/%d not in allowed cpuset; falling back to %d/%d\n",
+                       config->main_cpu, config->consumer_cpu,
+                       fallback_main, fallback_consumer);
+            config->main_cpu = fallback_main;
+            config->consumer_cpu = fallback_consumer;
+        }
     }
 }
 
@@ -60,9 +74,14 @@ int32_t lsprivilege::config::RuntimeConfig::apply_profile(const profile::TargetP
     main_cpu = static_cast<int32_t>(profile->recommended_main_cpu());
     consumer_cpu = static_cast<int32_t>(profile->recommended_consumer_cpu());
     if (runtime_config_validate_cpus(this) != 0) {
+        pr_warning("recommended cores %d/%d unavailable; keeping %d/%d\n",
+                   main_cpu, consumer_cpu, old_main, old_consumer);
         main_cpu = old_main;
         consumer_cpu = old_consumer;
-        return -1;
+        if (runtime_config_validate_cpus(this) != 0 &&
+            !runtime_config_pick_allowed_cpus(&main_cpu, &consumer_cpu)) {
+            return -1;
+        }
     }
     return 0;
 }

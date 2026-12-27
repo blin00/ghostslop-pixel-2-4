@@ -93,6 +93,7 @@ namespace lsprivilege::kernelsnitch {
         volatile size_t found;
         volatile size_t mm_struct;
         volatile size_t scan_done;
+        volatile size_t child_ready;
         /* Completion handshakes for detached __increase() waiters. */
         volatile size_t inc_ready;
         volatile size_t inc_alive;
@@ -389,6 +390,7 @@ namespace lsprivilege::kernelsnitch {
             MAP_ANON | MAP_SHARED, -1, 0)));
         ks->mm_struct = static_cast<size_t>(-1);
         ks->scan_done = 0;
+        ks->child_ready = 0;
         ks->mm_struct_sz = __mm_struct_sz;
         ks->mm_slab_order = __mm_slab_order;
         size_t online_cpu_cnt = static_cast<size_t>(SYSCHK(sysconf(_SC_NPROCESSORS_ONLN)));
