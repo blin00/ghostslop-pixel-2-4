@@ -100,8 +100,10 @@ namespace lsprivilege::support {
                    getpid(), getuid(), geteuid(), getgid(), getegid(), boot_ms,
                    attr.data(), enforce.data());
         pr_success("startup limits pid=%d %s\n", getpid(), limits.data());
+        const bool profile_44 = profile::profile_is_linux_4_4(
+                session::g_exploit_session.profile.values());
         pr_success("build config pid=%d label=%s slide=pselect main=pselect\n",
-                   getpid(), kernel::BUILD_VARIANT_LABEL);
+                   getpid(), profile_44 ? "pixel2" : "pixel4");
         pr_success("p0 profile pid=%d phys_offset=%016llx kernel_phys_load=%016llx "
                    "delta=%016llx slide_logger=%016llx bootid_data=%016llx "
                    "init_task=%016llx root_tg=%016llx sysctl_bootid=%016llx\n",

@@ -619,7 +619,7 @@ namespace lsprivilege::route::sigreturn_stack {
                     return write_bytes(fd, request.target, &zero,
                                        request.preserve_child
                                                ? sizeof(zero)
-                                               : kernel::SELINUX_ZERO_BYTES);
+                                               : 1);
                 }
                 if (request.preserve_child) {
                     const uint8_t zero = 0;

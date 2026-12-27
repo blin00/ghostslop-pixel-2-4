@@ -7,8 +7,11 @@ supports the Pixel 4 profile (`--pixel4`); see `PIXEL4.md`.
 ## Profile
 
 `src/core/main.cpp` contains the built-in Pixel 2 profile (`--pixel2`, or
-auto-selected from the `4.4.` release when no entrypoint is supplied).  Image
-offsets are relative to `_text = 0xffffff8008080000`:
+auto-selected from the `4.4.` release when no entrypoint is supplied).
+Per-target ABI geometry (`PIXEL4_ABI` and `PIXEL2_ABI`) lives in
+`src/core/kernel/target_abi.h`; `src/core/kernel/target.h` keeps the compiled
+Pixel 4 fallback constants, and the active profile supplies the Pixel 2 values
+at runtime.  Image offsets are relative to `_text = 0xffffff8008080000`:
 
 - `init_task` 0x2035950, `init_cred` 0x2040c98, `root_task_group` 0x22b4868
 - `selinux_enforcing` 0x23ee548, `elf_format` 0x2062ab0
