@@ -73,17 +73,19 @@ The interactive root shell and `--command` / `-c` semantics, `--context`, and
   buddy allocator instead of remaining cached.
 - Because all boot page blocks start as `MIGRATE_MOVABLE`, the target order-3
   slab is reclaimed with Movable user pages rather than a `GFP_KERNEL` SKB
-  burst.  While the target slab is pinned, an anonymous predrain (minimum
-  128 MiB, up to 1792 MiB, stopping near a 256 MiB MemFree reserve) empties the
-  low-order Movable free lists; `512` order-3 SKB allocations after the leak
-  child and again after collision discovery pin the target's order-3/order-4
-  buddies so the freed target is inserted at the head of its order-3 list.  A
-  pre-faulted capture mapping then faults 128 MiB (KASLR leak) or 256 MiB
-  (channel payload), copying the compact 4 KiB payload into every page; 32
-  blocked `sendmsg` threads with a 16385-byte control buffer provide a direct
-  order-3 Unmovable capture for page blocks that were converted to Unmovable.
-  The adaptive predrain also keeps repeated runs working after earlier runs
-  have left most of RAM free.
+  burst.  `512` order-3 SKB allocations immediately before the leak child
+  exhaust Unmovable/Reclaimable free pages so the target slab falls back to a
+  Movable page block; another `512` after the leak child and again after
+  collision discovery pin the target's order-3/order-4 buddies so the freed
+  target is inserted at the head of its order-3 list.  The capture VMA page
+  tables are pre-faulted first, then an anonymous predrain (minimum 128 MiB,
+  up to 1792 MiB, stopping near a 48 MiB MemFree reserve) empties the low-order
+  Movable free lists while the target slab is pinned.  The capture mapping then
+  faults 128 MiB (KASLR leak) or 256 MiB (channel payload), copying the compact
+  4 KiB payload into every page; 32 blocked `sendmsg` threads with a 16385-byte
+  control buffer provide a direct order-3 Unmovable capture for page blocks
+  that were converted to Unmovable.  The adaptive predrain also keeps repeated
+  runs working after earlier runs have left most of RAM free.
 - The KASLR helper parks with its fake VMA; once the select channel is
   installed, the full 824-byte `mm_struct` image restores its original
   `mm->mmap` before it is killed and reaped.  If the process cpuset excludes
