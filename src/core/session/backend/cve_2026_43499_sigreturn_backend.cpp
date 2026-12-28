@@ -183,8 +183,8 @@ namespace lsprivilege::session::backend {
 
     StageResult Cve2026_43499SigreturnPolicy::run_setup(
         ExploitSession &session, const profile::kernel_offsets &decoded,
-        const char *debug_dir, bool force_attack) {
-        return run_common_setup(session, decoded, debug_dir, force_attack);
+        const char *debug_dir) {
+        return run_common_setup(session, decoded, debug_dir);
     }
 
     template <class M>
@@ -206,8 +206,8 @@ namespace lsprivilege::session::backend {
     template <class M>
     StageResult Cve2026_43499SigreturnPolicy::run(
         ExploitSession &session, const profile::kernel_offsets &decoded,
-        const char *debug_dir, bool force_attack, VictimChain &chain) {
-        switch (run_setup(session, decoded, debug_dir, force_attack)) {
+        const char *debug_dir, VictimChain &chain) {
+        switch (run_setup(session, decoded, debug_dir)) {
             case StageResult::Failed:
                 return StageResult::Failed;
             case StageResult::Done:
@@ -242,7 +242,7 @@ namespace lsprivilege::session::backend {
     }
 
     template StageResult Cve2026_43499SigreturnPolicy::run<route::SigreturnPolicy>(
-        ExploitSession &, const profile::kernel_offsets &, const char *, bool,
+        ExploitSession &, const profile::kernel_offsets &, const char *,
         VictimChain &);
 
     template Status Cve2026_43499SigreturnPolicy::attack_write<route::SigreturnPolicy>(

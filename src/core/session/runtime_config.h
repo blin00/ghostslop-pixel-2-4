@@ -23,9 +23,8 @@ namespace lsprivilege::config {
         /* ksud/apd binary from LSPRIVILEGE_KSUD, shell-escaped for the root
          * script; empty keeps the script's own search order. */
         std::string ksud_path;
-        /* Unescaped daemon path and the app-selected manager package. */
+        /* Unescaped daemon path. */
         std::string ksud_path_raw;
-        std::string manager_package;
         /* --command <command> / -c <command>: run this string via sh -c
          * instead of the default interactive root shell. */
         bool script_mode = false;
@@ -38,16 +37,6 @@ namespace lsprivilege::config {
         std::string root_script_content;
         /* --no-perf: force the select/boot_id non-perf primitive. */
         bool no_perf_chain = false;
-        /* True when ksud_path resolves to APatch's apd (libapd.so / apd). */
-        [[nodiscard]] bool is_apatch() const noexcept {
-            return ksud_path.ends_with("libapd.so") || ksud_path.ends_with("/apd");
-        }
-        /* User-facing label for the manager that actually owns the session.
-         * A retained Magisk package preference does not make a GKI run with a
-         * resolved KernelSU/APatch daemon a Magisk session. The loaded module
-         * wins over the selected daemon: selecting an installed but inactive
-         * APatch must not label a live KernelSU session as APatch. */
-        [[nodiscard]] const char *manager_name() const noexcept;
         /* Kernel-log dump directory from --dump-kernel-log; empty disables the dump. */
         std::string debug_dir;
 

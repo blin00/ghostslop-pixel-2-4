@@ -228,7 +228,6 @@ int main(int argc, char **argv) {
         };
 
         bool app_call = false;
-        bool force_attack = false;
         bool status_record = false;
         bool builtin_pixel2 = false;
         bool builtin_pixel4 = false;
@@ -238,7 +237,6 @@ int main(int argc, char **argv) {
         const char *command = nullptr;
         const char *prebuilt_path = nullptr;
         const char *dump_dir = nullptr;
-        const char *manager_package = nullptr;
         for (int32_t i = 1; i < argc; i++) {
             if (std::string_view(argv[i]) == "--lsprivilege-app-call") {
                 app_call = true;
@@ -256,21 +254,17 @@ int main(int argc, char **argv) {
                 shell_context = argv[++i];
             } else if (std::string_view(argv[i]) == "--no-perf") {
                 no_perf_chain = true;
-            } else if (std::string_view(argv[i]) == "--force-attack") {
-                force_attack = true;
             } else if (std::string_view(argv[i]) == "--enable-status-record") {
                 status_record = true;
             } else if (std::string_view(argv[i]) == "--load-prebuilt-profile" &&i + 1 < argc) {
                 prebuilt_path = argv[++i];
             } else if (std::string_view(argv[i]) == "--dump-kernel-log" && i + 1 < argc) {
                 dump_dir = argv[++i];
-            } else if (std::string_view(argv[i]) == "--manager-package" && i + 1 < argc) {
-                manager_package = argv[++i];
             } else {
                 pr_error("usage: %s [--pixel2 | --pixel4 | --lsprivilege-app-call | --load-prebuilt-profile <bin>]"
                 " [--command <command>|-c <command>] [--context <context>] [--log-file] [--no-perf]"
-                " [--dump-kernel-log <dir>] [--manager-package <pkg>]"
-                " [--force-attack] [--enable-status-record]\n", argv[0]);
+                " [--dump-kernel-log <dir>]"
+                " [--enable-status-record]\n", argv[0]);
                 return 1;
             }
         }
@@ -332,7 +326,6 @@ int main(int argc, char **argv) {
         if (command != nullptr) session.runtime.script = command;
         session.runtime.no_perf_chain = no_perf_chain;
         if (shell_context != nullptr) session.runtime.shell_context = shell_context;
-        if (manager_package != nullptr) session.runtime.manager_package = manager_package;
         /* The component selection comes from the wire; the route field is the
          * fallback when a middleware id was not carried. */
         if (ids.middleware == 0) {
@@ -357,7 +350,7 @@ int main(int argc, char **argv) {
          * directly (backend steps + frontend handoff). DiagnosticStop is a
          * successful early stop (objective already met), not a full run. */
         const runtime::RunResult result = runtime::run_orchestrated_pipeline(
-            session, selection, decoded, dump_dir, force_attack);
+            session, selection, decoded, dump_dir);
         switch (result.code) {
             case runtime::RunCode::Rejected:
                 pr_error("orchestrator rejected the component selection\n");

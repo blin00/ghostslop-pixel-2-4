@@ -9,11 +9,11 @@ namespace lsprivilege::session {
 }
 
 namespace lsprivilege::session::backend {
-    /* Process setup, runtime configuration, profile installation, the
-     * already-rooted guard and the CPU pin. */
+    /* Process setup, runtime configuration, profile installation, and the
+     * CPU pin. */
     [[nodiscard]] StageResult run_common_setup(
         ExploitSession &session, const profile::kernel_offsets &decoded,
-        const char *debug_dir, bool force_attack);
+        const char *debug_dir);
 } // namespace lsprivilege::session::backend
 
 #endif

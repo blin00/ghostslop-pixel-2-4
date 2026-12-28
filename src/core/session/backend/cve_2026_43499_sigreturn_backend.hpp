@@ -24,7 +24,7 @@ namespace lsprivilege::session::backend {
         template <class Middleware>
         [[nodiscard]] static StageResult run(ExploitSession &session,
                                              const profile::kernel_offsets &decoded,
-                                             const char *debug_dir, bool force_attack,
+                                             const char *debug_dir,
                                              VictimChain &chain);
 
         /* One stage write through the sigreturn middleware. Public for the
@@ -37,7 +37,7 @@ namespace lsprivilege::session::backend {
         /* Stage: process setup and profile installation. */
         [[nodiscard]] static StageResult run_setup(ExploitSession &session,
                                                    const profile::kernel_offsets &decoded,
-                                                   const char *debug_dir, bool force_attack);
+                                                   const char *debug_dir);
     };
 
     static_assert(Cve2026_43499SigreturnPolicy::kind ==

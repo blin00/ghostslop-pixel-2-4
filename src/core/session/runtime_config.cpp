@@ -132,39 +132,6 @@ int32_t lsprivilege::config::RuntimeConfig::init() {
     return 0;
 }
 
-/* Actual provider loaded in the running kernel. APatch exposes
- * `kernelpatch`; KernelSU/SukiSU expose `kernelsu`. An unreadable
- * /proc/modules falls back to the selected daemon. */
-static const char *loaded_manager_name() noexcept {
-    std::FILE *modules = std::fopen("/proc/modules", "r");
-    if (modules == nullptr) return nullptr;
-
-    bool apatch = false;
-    bool kernelsu = false;
-    char line[256];
-    while (std::fgets(line, sizeof(line), modules) != nullptr) {
-        if (std::strncmp(line, "kernelpatch ", 12) == 0) {
-            apatch = true;
-        } else if (std::strncmp(line, "kernelsu ", 9) == 0) {
-            kernelsu = true;
-        }
-    }
-    std::fclose(modules);
-
-    if (apatch) return "APatch";
-    if (kernelsu) return "KernelSU";
-    return nullptr;
-}
-
-const char *lsprivilege::config::RuntimeConfig::manager_name() const noexcept {
-    if (const char *loaded = loaded_manager_name()) return loaded;
-    if (is_apatch()) return "APatch";
-    if (manager_package == "com.topjohnwu.magisk" && ksud_path.empty()) {
-        return "Magisk";
-    }
-    return "KernelSU";
-}
-
 /* Log the immutable runtime snapshot. Input: initialized config; output: logs. */
 void lsprivilege::config::RuntimeConfig::log() const {
     pr_info("cpu pair: main=%d consumer=%d\n", main_cpu, consumer_cpu);
