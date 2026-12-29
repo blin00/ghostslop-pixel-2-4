@@ -13,7 +13,7 @@ kernel `4.14.276-g6ef255005cea-ab9062920`).
 | `memory/address_space.*` | Image/direct-map address translation. |
 | `race/` | PI race owner/consumer threads. |
 | `route/sigreturn_stack_route.*` | `sigreturn_stack` middleware: PI race trigger, CHANNEL setup, write application. |
-| `route/sigreturn/` | `rt_sigreturn` vregs holder/fire/probe and perf KASLR slide leak. |
+| `route/sigreturn/` | `rt_sigreturn` vregs holder/fire/probe, perf KASLR slide leak, and Pixel 2 EL0 timing KASLR leak. |
 | `session/` | Exploit session, setup, victim child protocol, root handoff. |
 | `session/backend/cve_2026_43499_sigreturn_backend.*` | W1 SELinux + W2 credential writes. |
 | `support/` | Shared logging (`pr_*`/`SYSCHK`), child process, pthread and fd helpers. |

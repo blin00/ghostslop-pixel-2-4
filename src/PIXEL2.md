@@ -27,7 +27,8 @@ at runtime.  Image offsets are relative to `_text = 0xffffff8008080000`:
   `ashmem_open` 0xa654f4, `ashmem_release` 0xa65564, `noop_llseek` 0x16b59c
 
 `perf_event_open` is unavailable in the shell/app context on this kernel, so
-use `--no-perf` (the non-perf KernelSnitch/select chain is also the fallback):
+use `--no-perf`: KASLR is recovered by the EL0 fault-latency page-table oracle,
+and the non-perf KernelSnitch/select chain remains the write primitive:
 
 ```sh
 make -C src lsprivilege
@@ -57,9 +58,6 @@ The interactive root shell and `--command` / `-c` semantics, `--context`, and
   select-race `rb_erase` only clobbers `fake_fops->llseek`; `pread`/`pwrite`
   never call llseek, so the table is not repaired through its own active
   `.write` slot.
-- The parked helper's `mm->mmap` is restored by writing the full 824-byte
-  `mm_struct` image back with `mmap` patched, so the two lookahead zero bytes
-  land in SLUB's 8-byte padding instead of `mm_rb`.
 - W3 zero writes clear the low bytes of `thread_info.flags` (TIF_SECCOMP is
   bit 11) and `seccomp.mode` at task+0x830, with the lookahead zeros staying
   inside those fields.
@@ -81,15 +79,25 @@ The interactive root shell and `--command` / `-c` semantics, `--context`, and
   tables are pre-faulted first, then an anonymous predrain (minimum 128 MiB,
   up to 1792 MiB, stopping near a 48 MiB MemFree reserve) empties the low-order
   Movable free lists while the target slab is pinned.  The capture mapping then
-  faults 128 MiB (KASLR leak) or 256 MiB (channel payload), copying the compact
-  4 KiB payload into every page; 32 blocked `sendmsg` threads with a 16385-byte
+  faults 256 MiB (channel payload), copying the compact 4 KiB payload into
+  every page; 32 blocked `sendmsg` threads with a 16385-byte
   control buffer provide a direct order-3 Unmovable capture for page blocks
   that were converted to Unmovable.  The adaptive predrain also keeps repeated
   runs working after earlier runs have left most of RAM free.
-- The KASLR helper parks with its fake VMA; once the select channel is
-  installed, the full 824-byte `mm_struct` image restores its original
-  `mm->mmap` before it is killed and reaped.  If the process cpuset excludes
-  the Pixel 2 big cores 4/5 (for example the `/foreground` cpuset exposes
-  0-3 and 6-7), runtime config falls back to the two highest allowed CPUs
-  instead of rejecting the profile; `KernelSnitch` scans that fail are retried
-  up to three times.
+- KASLR is recovered without any write primitive by an unprivileged EL0
+  fault-latency oracle (`route/sigreturn/kaslr_timing.cpp`).  A data load from
+  a mapped kernel slot takes a permission fault through the full
+  `do_page_fault()` path; an unmapped slot takes the shorter translation-fault
+  path.  The scanner pins to the main CPU, warms for one second to reach the
+  cpufreq ceiling, and takes the minimum of five full passes over the 65536
+  2 MiB KASLR slots (plus the template tail).  The image template (`_text`
+  relative, in 2 MiB slots) is 12 mapped text/rodata slots, 5 unmapped
+  `__init` slots, and 3 mapped data/bss slots, stored per ABI in
+  `target_abi.h`.  Thresholds come from the baseline timing mode and its upper
+  adjacent bin; the unique full-template match gives the slide.  The 4.14
+  Pixel 4 path keeps the old select/fake-VMA KASLR helper; the 4.4 Pixel 2
+  path does not spawn that helper or use the fake-`mm->mmap` restore path.
+- If the process cpuset excludes the Pixel 2 big cores 4/5 (for example the
+  `/foreground` cpuset exposes 0-3 and 6-7), runtime config falls back to the
+  two highest allowed CPUs instead of rejecting the profile; `KernelSnitch`
+  scans that fail are retried up to three times.

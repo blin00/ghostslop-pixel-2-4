@@ -20,7 +20,7 @@ To run a custom post-exploitation command as root instead of opening an interact
 
 # TODO
 
-* Find a better KASLR leak? The Pixel 2 leak is pretty cursed...
+* find a less cursed KASLR leak on Pixel 4
 
 # Credits
 * https://github.com/NebuSec/CyberMeowfia

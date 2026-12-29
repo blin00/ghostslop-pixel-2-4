@@ -27,6 +27,7 @@ CXX_SRCS := \
   core/route/select_stack_write.cpp \
   core/route/sigreturn/sigreturn_holder.cpp \
   core/route/sigreturn/kaslr_slide.cpp \
+  core/route/sigreturn/kaslr_timing.cpp \
   core/profile/binary.cpp \
   core/support/util.cpp \
   core/session/exploit_session.cpp \
@@ -44,7 +45,8 @@ NATIVE_BUILD_DIR := $(BUILD_ROOT)/native
 CXX_OBJS := $(patsubst %.cpp,$(NATIVE_BUILD_DIR)/%.o,$(CXX_SRCS))
 
 HDRS := $(wildcard core/*.h core/*.hpp core/*/*.h core/*/*.hpp) \
-  core/route/sigreturn/kaslr_slide.h
+  core/route/sigreturn/kaslr_slide.h \
+  core/route/sigreturn/kaslr_timing.h
 
 TARGET_CONFIG ?= kernel/target.h
 
