@@ -1,4 +1,4 @@
-API ?= 35
+API ?= 29
 
 # Auto-detect NDK
 ifeq ($(OS),Windows_NT)
